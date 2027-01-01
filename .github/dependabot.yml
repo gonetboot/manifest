@@ -1,0 +1,20 @@
+# The actions of the check are pinned by commit, and this raises a pull request when one moves.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/New_York
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    # A release that was tampered with is mostly found within its first week.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: deps

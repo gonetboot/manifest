@@ -1,0 +1,69 @@
+---
+# Whether Netboot makes sense of the list, and whether all that it names is there to be fetched.
+# Whoever makes a system moves its files when the next release is out, so that is asked every week.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    name: Netboot ${{ matrix.netboot }} reads it
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each release goes on to read this list, so add its tag here: [develop, v1.0.0]
+        netboot: [develop]
+    env:
+      MANIFEST: ${{ github.workspace }}/manifest/v1/catalogue.yaml
+    defaults:
+      run:
+        working-directory: netboot
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: manifest
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gonetboot/netboot
+          ref: ${{ matrix.netboot }}
+          path: netboot
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: netboot/go.mod
+          cache-dependency-path: netboot/go.sum
+      - name: Each release can be fetched and started
+        run: go test ./services/catalogue -run '^TestEveryReleaseCanBeFetchedAndStarted$'
+      - name: The mirrors have all of it
+        run: make conformance RUN=TestMirrors
+
+  # The rule for master asks for this one, whichever versions of Netboot are above.
+  passed:
+    name: Check
+    if: always()
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: All of them have passed
+        env:
+          RESULT: ${{ needs.list.result }}
+        run: test "$RESULT" = success
